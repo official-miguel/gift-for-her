@@ -5,6 +5,8 @@
 <meta name="robots" content="noindex">
 <title>A gift for you</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net">
+<script>/* start on the biggest picture right away */var firstPic=fetch("art/tree-s.webp").then(function(r){if(!r.ok)throw 0;return r.blob()});firstPic.catch(function(){})</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Figtree:wght@400;500;600&family=Nothing+You+Could+Do&family=Pacifico&display=swap">
 <style>
 :root{color-scheme:light;--blush:#f9dfe6;--rose:#d9487d;--deep:#b3245a;--ink:#3b1623;--soft:#7d4a5b;--line:#eec3d0;--paper:#fffdfd;--gold:#b8875f}
@@ -275,8 +277,8 @@ input[type=range]{width:min(100%,420px);height:44px;accent-color:var(--rose);mar
   <div id="react"><button id="love" aria-label="Send hearts"></button><button id="nxt">Next</button></div>
 </dialog>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
 <script type="module">
 {
 /* The words to start with. Anything saved on the page itself (gift.json) replaces them. */
@@ -304,19 +306,25 @@ const ART=[
  '<path fill="#fff" stroke="#e8357a" stroke-width="5" stroke-linejoin="round" d="M50 12l12 25 27 4-20 19 5 27-24-13-24 13 5-27-20-19 27-4z"/><path fill="#e8357a" d="M50 66c-18-11-11-24 0-16 11-8 18 5 0 16z"/>'];
 
 const NAMES=['bow','cherries','lipstick','heart','pearls','star'];
-const shot=(k,c)=>{const m=el('img',null,c);m.alt='';m.src=S[k];return m};
+/* pictures that are already loaded and decoded, waiting to be placed. Each one taken is replaced for next time */
+const pool={},own={},get=(u,p='auto')=>fetch(u,{priority:p}).then(r=>{if(!r.ok)throw 0;return r.blob()}),bring=async(u,p,left=3)=>{try{own[u]=URL.createObjectURL(await get(u,p))}catch{if(left>1){await new Promise(y=>setTimeout(y,300));return bring(u,p,left-1)}}};
+const stock=u=>{const m=new Image;m.decoding='sync';m.src=own[u]||u;(pool[u]??=[]).push(m);return m.decode().catch(()=>{})};
+const ready=(u,c)=>{const l=pool[u],i=l?l.findIndex(m=>m.complete&&m.naturalWidth):-1;let m;if(i>=0){m=l.splice(i,1)[0];setTimeout(()=>stock(u),0)}else{m=new Image;m.decoding='sync';m.src=own[u]||u}if(c)m.className=c;m.alt='';return m};
+const shot=(k,c)=>ready(S[k],c);
 const art=i=>S[NAMES[i]]?shot(NAMES[i],'pic art'):svg(ART[i]);
 
 /* photos: a chosen file is kept in memory until saved */
 const fresh={},dead=[];
-const srcOf=i=>fresh[i]?fresh[i].url||'':gift.photos[i]?.shown||gift.photos[i]?.file||'';
+/* the page shows the lighter .webp copy of each photo */
+const srcOf=i=>fresh[i]?fresh[i].url||'':gift.photos[i]?.shown||(gift.photos[i]?.file||'').replace(/(p\d+-1)\.jpg$/,'$1.webp');
 const isVid=i=>fresh[i]?!!fresh[i].clip:!!gift.photos[i]?.video;
 const clips={};
-const clipOf=i=>{if(fresh[i])return Promise.resolve(fresh[i].clipUrl);const p=gift.photos[i];if(p.clipShown)return Promise.resolve(p.clipShown);const f=p.video;
+const small=f=>f?.replace(/(p\d+-1)\.mp4$/,'$1s.mp4');
+const clipOf=i=>{if(fresh[i])return Promise.resolve(fresh[i].clipUrl);const p=gift.photos[i];if(p.clipShown)return Promise.resolve(p.clipShown);const f=small(p.video);
   return clips[f]??=fetch(f).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>URL.createObjectURL(b.type.startsWith('video')?b:new Blob([b],{type:/webm$/.test(f)?'video/webm':'video/mp4'}))).catch(e=>{delete clips[f];throw e})};
 /* Starts by itself where the browser allows it: first with sound, then without. If neither is allowed, or a load fails, it says 'tap' and v.begin() starts it from a tap */
 const movie=(i,muted)=>{const v=el('video'),f=gift.photos[i].video;let t,direct=false;
-  v.playsInline=true;for(const a of ['playsinline','webkit-playsinline'])v.setAttribute(a,'');v.loop=true;v.preload='auto';v.muted=muted;v.poster=srcOf(i);
+  v.playsInline=true;for(const a of ['playsinline','webkit-playsinline'])v.setAttribute(a,'');v.loop=true;v.preload='auto';v.muted=muted;v.poster=own[srcOf(i)]||srcOf(i);
   const state=x=>{if(v.dataset.s!==x){v.dataset.s=x;v.dispatchEvent(new Event('state'))}},play=()=>Promise.resolve(v.play());
   const go=()=>{clearTimeout(t);state('wait');t=setTimeout(()=>{if(v.paused&&v.isConnected)state('tap')},3000);
     play().catch(e=>{if(v.error||e?.name==='AbortError')return;if(v.muted)throw e;v.muted=true;v.dataset.hush='1';v.dispatchEvent(new Event('volumechange'));return play()}).catch(()=>{if(!v.error)state('tap')})};
@@ -327,7 +335,7 @@ const movie=(i,muted)=>{const v=el('video'),f=gift.photos[i].video;let t,direct=
 /* the mirror and letter can share a photo with the memories: show it once */
 const uniq=()=>gift.photos.map((_,i)=>i).filter(srcOf).filter((i,k,l)=>{const c=(gift.photos[i].caption||'').trim();return !c||i>1||!l.some(j=>j>1&&(gift.photos[j].caption||'').trim().startsWith(c))});
 const moments=()=>{const l=gift.photos.map((_,i)=>i).slice(2),f=l.filter(srcOf);return f.length?f:l.slice(0,6)};
-const pic=i=>{const s=srcOf(i);if(!s)return art((i+4)%6);const m=el('img',null,'pic');m.alt=gift.photos[i].caption||'';m.onerror=()=>m.replaceWith(art((i+4)%6));m.src=s;return m};
+const pic=i=>{const s=srcOf(i);if(!s)return art((i+4)%6);const m=ready(s,'pic');m.alt=gift.photos[i].caption||'';m.onerror=()=>m.replaceWith(art((i+4)%6));return m};
 const badge=()=>{const b=el('div',null,'play');b.innerHTML='<svg viewBox="0 0 14 16"><path d="M0 0l14 8-14 8z"/></svg>';return b};
 const pola=(i,list,still)=>{const c=(gift.photos[i].caption||'').trim(),f=el('figure',null,'pola'),t=el('figcaption');t.append(el('span',c));f.append(pic(i),t);if(isVid(i))f.append(badge());
   if(!still){f.tabIndex=0;f.setAttribute('role','button');f.setAttribute('aria-label',(isVid(i)?'Play video':'Open photo')+(c?': '+c:''));press(f,()=>openInst(list||[i],list?list.indexOf(i):0))}return f};
@@ -357,6 +365,7 @@ function bar(){
   $('bar').hidden=at==='cover'||at==='edit';$('home').hidden=at==='hub';
   const has=GIFTS.map(g=>got.includes(g[0])),c=$('charms');c.className=at==='lock'&&!opened?'hush':has.every(Boolean)?'all':'';
   c.innerHTML=`<span class="fore ${has[0]?'':'no'}">${GIFTS[0][2]}</span><span class="beads">${GIFTS.slice(1).map((g,k)=>`<i class="${has[k+1]?'':'no'}">${charm(has[k+1],g[2])}</i>`).join('')}</span>`;
+  if(S.charm)c.querySelectorAll('img').forEach(m=>m.replaceWith(shot('charm')));
   c.setAttribute('aria-label',has.every(Boolean)?'my forever Liora':'Found so far: '+(GIFTS.filter((g,k)=>has[k]).map(g=>g[2]).join(', ')||'nothing yet'));
 }
 async function go(id,focus=true){
@@ -368,7 +377,7 @@ async function go(id,focus=true){
 function win(id,text){
   if(!got.includes(id))got.push(id);bar();save();chime();
   const l=GIFTS.find(g=>g[0]===id)[2],p=el('div',null,'prize'),c=el('div',null,'ch'),b=el('button',got.length<6?'Back to the box':'Open the locket');
-  c.innerHTML=charm(true,l);if(l.length>1)c.classList.add('long');p.append(el('p',text),c,b);document.querySelector('#'+id+' .note').replaceChildren(p);
+  c.innerHTML=charm(true,l);c.querySelector('img')?.replaceWith(shot('charm'));if(l.length>1)c.classList.add('long');p.append(el('p',text),c,b);document.querySelector('#'+id+' .note').replaceChildren(p);
   b.onclick=()=>go(got.length<6?'hub':'lock');b.scrollIntoView({behavior:calm?'auto':'smooth',block:'nearest'});
 }
 
@@ -441,7 +450,7 @@ secret(){
 },
 pearls(){
   const P=[[300,130],[400,52],[510,105],[482,232],[300,398],[118,232],[90,105],[200,52]];let n=0;$('string').removeAttribute('d');$('string').classList.remove('full');
-  $('set').innerHTML=P.map(([x,y],i)=>`<g class="pearl" transform="translate(${x} ${y})" tabindex="0" role="button" aria-label="Pearl ${i+1}"><circle class="hit" r="42"/><circle class="p" r="27"/>${S.pearl?`<image class="a" href="${S.pearl}" x="-31" y="-31" width="62" height="62"/><image class="b" href="${S.pearl2}" x="-31" y="-31" width="62" height="62"/>`:""}<text y="6">${i+1}</text></g>`).join('');
+  $('set').innerHTML=P.map(([x,y],i)=>`<g class="pearl" transform="translate(${x} ${y})" tabindex="0" role="button" aria-label="Pearl ${i+1}"><circle class="hit" r="42"/><circle class="p" r="27"/>${S.pearl?`<image class="a" href="${own[S.pearl]||S.pearl}" x="-31" y="-31" width="62" height="62"/><image class="b" href="${own[S.pearl2]||S.pearl2}" x="-31" y="-31" width="62" height="62"/>`:""}<text y="6">${i+1}</text></g>`).join('');
   const B=all('.pearl');B[0].classList.add('next');
   B.forEach((g,i)=>press(g,()=>{if(n===8)return;if(i!==n){if(i>n)say('pearls',`Patience, gorgeous. Pearl ${n+1} first.`);return}
     n++;g.classList.remove('next');g.classList.add('on');B[n]?.classList.add('next');ping(n);$('string').setAttribute('d','M'+P.slice(0,n).join('L')+(n===8?'Z':''));say('pearls',gift.reasons[i]);
@@ -495,14 +504,14 @@ function openInst(list,n=0,end,mark){show={list,n,end,mark};$('who').textContent
 function moment(){
   const {list,n}=show,i=list[n],a=$('area'),card=el('figure',null,'moment');a.querySelectorAll('video').forEach(v=>v.pause());a.replaceChildren();show.mark?.(n);
   if(n<list.length-1){const k=el('figure',null,'moment next');k.append(pic(list[n+1]));a.append(k)}
-  if(isVid(i)){const v=movie(i,false),b=el('button',null,'snd'),p=el('button',null,'go'),
+  if(isVid(i)){const v=movie(i,true),b=el('button',null,'snd'),p=el('button',null,'go'),
       d=()=>{const ask=v.muted&&!!v.dataset.hush;b.innerHTML=SND(!v.muted)+(ask?'<span>Tap for sound</span>':'');b.classList.toggle('ask',ask);b.setAttribute('aria-label',v.muted?'Turn sound on':'Turn sound off')},
       st=()=>card.dataset.v=v.dataset.s||'wait';
-    p.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>';p.setAttribute('aria-label','Play the video');d();st();v.addEventListener('volumechange',d);v.addEventListener('state',st);
-    b.onpointerdown=p.onpointerdown=e=>e.stopPropagation();b.onclick=()=>{delete v.dataset.hush;v.muted=!v.muted;d();if(v.paused)v.begin()};p.onclick=()=>{if(v.dataset.hush){delete v.dataset.hush;v.muted=false}v.begin()};card.append(v,b,p,el('i',null,'spin'))}else card.append(pic(i));
+    p.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>';p.setAttribute('aria-label','Play the video');v.dataset.hush='1';d();st();v.addEventListener('volumechange',d);v.addEventListener('state',st);
+    b.onpointerdown=p.onpointerdown=e=>e.stopPropagation();b.onclick=()=>{delete v.dataset.hush;v.muted=!v.muted;d();if(v.paused)v.begin()};p.onclick=()=>v.begin();card.append(v,b,p,el('i',null,'spin'))}else card.append(pic(i));
   card.append(el('p',(gift.photos[i].caption||'').trim()));a.append(card);
   if(S.bow)card.append(shot('bow','tie'));$('count').textContent=list.length>1?`Memory ${n+1} of ${list.length}`:'';$('nxt').textContent=n===list.length-1?'Done':'Next';
-  for(const k of list.slice(n+1,n+3)){if(isVid(k))clipOf(k).catch(()=>{});else if(srcOf(k))new Image().src=srcOf(k)}
+  for(const k of list.slice(n+1,n+3)){if(isVid(k))clipOf(k).catch(()=>{});}
   let sx=null,dx=0,dy=0,sy=0;
   card.onpointerdown=e=>{sx=e.clientX;sy=e.clientY;dx=dy=0;card.setPointerCapture(e.pointerId);card.classList.add('drag')};
   card.onpointermove=e=>{if(sx===null)return;dx=e.clientX-sx;dy=e.clientY-sy;card.style.transform=`translate(${dx}px,${dy*.4}px) rotate(${dx*.05}deg)`};
@@ -539,8 +548,10 @@ let songs=[],cur=0,on=null,intro,held=false,soft=false,turn=0,turning=false,d=0,
 /* two players, so one song can melt into the next */
 const D=[0,1].map(()=>{const a=new Audio();a.preload='auto';return{a,g:null,k:0}}),BLEND=3;
 const songUrl=i=>{const q=songs[i];return q.url??=fetch('songs/'+q.file).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>URL.createObjectURL(b)).catch(()=>{q.url=null;return null})};
-const songList=fetch('songs/list.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).then(l=>{songs=l;if(l.length)loaded.then(()=>songUrl(0))}).catch(()=>{});
-/* every change of volume is a fade. held: a memory video is up, so everything fades to silence. soft: she is reading a letter */
+const songList=fetch('songs/list.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).then(l=>{songs=l;if(l.length)return loaded.then(()=>{songUrl(0).then(ahead)})}).catch(()=>{});
+/* then the videos, one after another, unless her phone is saving data */
+const ahead=async()=>{if(navigator.connection?.saveData)return;for(let i=0;i<gift.photos.length;i++)if(isVid(i))await clipOf(i).catch(()=>{})};
+/* every change of volume is a fade. held: a memory video has its sound on, so everything fades to silence. soft: she is reading a letter */
 const reading=()=>at==='liora'||at==='finale'||at==='quiz'&&!!document.querySelector('.luv')&&!document.querySelector('#quiz .prize');
 /* Memories has its own order: the numbered songs in list.json first, then the rest. Everywhere else it is the plain list */
 const memOrder=()=>songs.map((_,i)=>i).sort((a,b)=>(songs[a].memories||99)-(songs[b].memories||99)||a-b);
@@ -564,9 +575,10 @@ async function sing(i,miss=0,slow=false){clearTimeout(intro);const me=++turn,t0=
   const was=on,old=D[d];d=1-d;on=cur=i;turning=false;if(was!==null&&!going)rest(old,BLEND);going=false;mix(was===null?2:1.6);
   const next=after(i),keep=[i,next,was,memOrder()[0]];songs.forEach((o,k)=>{if(o.url&&!keep.includes(k)){o.url.then(v=>v&&URL.revokeObjectURL(v));o.url=null}});if(songs.length>1)songUrl(next).then(()=>songUrl(keep[3]))}
 D.forEach(x=>{const over=()=>{if(x!==D[d]||on===null||turning||!playing||held)return;const e=songs[on].end||x.a.duration;if(x.a.ended||x.a.currentTime>=e-BLEND)sing(after(on))};x.a.addEventListener('timeupdate',over);x.a.addEventListener('ended',over)});
+/* videos are muted to begin with and the song plays on; it only gives way while a video's own sound is on */
 function mind(){
   if((at==='pics')!==inMem&&songs.length){inMem=!inMem;if(inMem&&pulled){const f=memOrder()[0];if(on!==f||turning)sing(f,0,true);else songUrl(after(f))}}
-  const vid=!!show&&!!document.querySelector('#area video'),read=reading();
+  const vid=!!show&&document.querySelector('#area video')?.muted===false,read=reading();
   if(vid!==held){held=vid;mix(held?1.5:2.2)}
   if(read!==soft){soft=read;if(!held)mix(1.8)}
   if(!document.hidden)jingle()}
@@ -590,7 +602,7 @@ let party=false;
 {const c=$('fall'),x=c.getContext('2d');let W,H,im=null;const fit=()=>{W=c.width=innerWidth;H=c.height=innerHeight};fit();addEventListener('resize',fit);
  const dot=el('canvas');dot.width=dot.height=128;{const d=dot.getContext('2d'),g=d.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#ffffffb0');g.addColorStop(.7,'#ffffff60');g.addColorStop(1,'#ffffff00');d.fillStyle=g;d.fillRect(0,0,128,128)}
  const N=Array.from({length:54},()=>({x:Math.random(),y:Math.random(),r:20+Math.random()*50,s:.0002+Math.random()*.0005,p:Math.random()*6}));
- const draw=()=>{x.clearRect(0,0,W,H);if(party&&!im&&S.heart){im=new Image;im.src=S.heart}
+ const draw=()=>{x.clearRect(0,0,W,H);if(party&&!im&&S.heart){im=new Image;im.src=own[S.heart]||S.heart}
   N.slice(0,party?54:16).forEach((f,i)=>{const h=party&&im?.complete;f.y+=h?-f.s*7:-f.s;if(f.y<-.1)f.y=1.1;const X=f.x*W+Math.sin(f.y*6+f.p)*24,Y=f.y*H;if(h){x.save();x.translate(X,Y);x.rotate(Math.sin(f.y*9+f.p)*.5);x.drawImage(im,-f.r*.7,-f.r*.7,f.r*1.4,f.r*1.4);x.restore()}else x.drawImage(dot,X-f.r,Y-f.r,f.r*2,f.r*2)});
   if(!calm)requestAnimationFrame(draw)};draw()}
 
@@ -746,14 +758,18 @@ $('dosave').onclick=async()=>{
 
 /* ---------- start ---------- */
 names();
-'bow cherries lipstick heart pearls star charm locket w0 w1 w2 w3 w4 w5 w6 w7 w8 pearl pearl2 box0 box1 box2 box3 box4 box5 open0 open1 open2 open3 open4 open5'.split(' ').forEach(k=>{S[k]=`art/${k}.webp`;new Image().src=S[k]});
-let treePic=null;const treeReady=(async()=>{try{const r=await fetch('art/tree.webp');if(!r.ok)return;const m=new Image;m.src=URL.createObjectURL(await r.blob());await m.decode();treePic=m}catch{}})();
+/* every picture is fetched, decoded and held on to before the first page shows, so none of them ever pops in */
+const artReady=[];
+'bow cherries lipstick heart pearls star charm locket w0 w1 w2 w3 w4 w5 w6 w7 w8 pearl pearl2 box0 box1 box2 box3 box4 box5 open0 open1 open2 open3 open4 open5'.split(' ').forEach(k=>{S[k]=`art/${k}.webp`;const p=/^(box|bow|heart|charm|locket)/.test(k)?'high':'auto';const n=k==='bow'?21:k==='charm'?11:/^(box|w\d)/.test(k)?2:1;artReady.push(bring(S[k],p).then(()=>Promise.all(Array.from({length:n+1},()=>stock(S[k])))))});
+let treePic=null;const treeReady=(async()=>{for(let k=0;k<4&&!treePic;k++)try{const b=k?await get('art/tree-s.webp'):await firstPic,m=new Image;m.src=URL.createObjectURL(b);await m.decode();treePic=m}catch{await new Promise(y=>setTimeout(y,250))}})();
 const loaded=(async()=>{try{const r=await fetch('gift.json',{cache:'no-store'});if(r.ok){const g=await r.json();gift={...gift,...g,photos:gift.photos.map((p,i)=>({...p,...g.photos?.[i]}))};names()}}catch{}
-  try{await Promise.race([Promise.all(['500 40px "Bodoni Moda"','40px "Nothing You Could Do"','20px Pacifico'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))])}catch{}
+  const pics=Promise.all([...artReady,...new Set(gift.photos.map((_,i)=>srcOf(i)).filter(Boolean))].map(u=>typeof u==='string'?bring(u).then(()=>Promise.all([stock(u),stock(u)])):u));
+  try{await Promise.race([Promise.all(['16px Figtree','600 16px Figtree','500 40px "Bodoni Moda"','40px "Nothing You Could Do"','20px Pacifico'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))])}catch{}
   await Promise.race([treeReady,new Promise(r=>setTimeout(r,9000))]);
   try{studio()}catch(e){console.error(e)}
-  all('[data-r]').forEach(m=>{if(S[m.dataset.r]){m.src=S[m.dataset.r];m.hidden=false}});names();if(at==='cover')show3d?.start();
-  /* only show the first page once everything on it is really there */
+  await Promise.race([pics,new Promise(r=>setTimeout(r,8000))]);
+  all('[data-r]').forEach(m=>{if(S[m.dataset.r]){m.src=own[S[m.dataset.r]]||S[m.dataset.r];m.hidden=false}});names();if(at==='cover')show3d?.start();
+  /* only show the first page once everything is really there */
   await new Promise(y=>{const t=setTimeout(y,400);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(t);y()}))});await early;$('cover').classList.remove('wait');
 })();
 try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s?.got))got=s.got.filter(g=>GIFTS.some(x=>x[0]===g))}catch{}
