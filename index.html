@@ -119,7 +119,9 @@ section{position:relative;min-height:100%;padding:96px 16px 56px;display:flex;fl
 #area .moment .tie{position:absolute;top:-52px;left:50%;width:128px;transform:translateX(-50%);z-index:3;pointer-events:none;filter:drop-shadow(0 6px 6px #5a1c3440)}
 .moment{background:linear-gradient(160deg,#fff,#f8f4f3);border-radius:5px;display:grid;grid-template-rows:minmax(0,1fr) auto;padding:14px 14px 0;overflow:visible;box-shadow:0 1px 2px #0002,0 26px 50px -18px #7a2f4a99}
 .moment :is(img.pic,video,svg.pic){position:static;width:100%;height:100%;min-height:0;object-fit:contain;background:#f9e6eb}.moment .art{padding:12%}.moment .tie{height:auto}
-.moment p{position:static;background:none;color:#4a2a35;font:400 20px/1.5 "Nothing You Could Do",cursive;text-align:center;padding:16px 8px 22px;max-width:none}.moment p:empty{display:block;padding:12px}.snd{top:26px;right:26px}.moment.next{opacity:1}
+.moment p{position:static;background:none;color:#4a2a35;font:400 20px/1.5 "Nothing You Could Do",cursive;text-align:center;padding:16px 8px 22px;max-width:none}.moment p:empty{display:block;padding:12px}.snd{top:26px;right:26px}#inst .snd.ask{top:66px;right:50%;translate:50%;white-space:nowrap;width:auto;display:flex;gap:8px;padding:0 16px 0 13px;border-radius:23px;color:#fff;font-size:15px}
+#inst .go,.spin{position:absolute;left:50%;top:42%;z-index:2;display:none}#inst .go{width:76px;height:76px;margin:-38px;min-height:0;padding:0;border-radius:50%;background:#b8325fe6;box-shadow:0 10px 26px -8px #5a1c34b0;place-items:center}#inst .go svg{width:34px;height:34px;fill:#fff;stroke:#fff}
+.moment[data-v=tap] .go{display:grid!important}#inst .moment:not([data-v=on]) .snd.ask{display:none}.moment[data-v=wait] .spin{display:block;width:40px;height:40px;margin:-20px;border-radius:50%;border:3px solid #ffffff90;border-top-color:#b8325f;animation:vspin 1s linear .5s infinite both}@keyframes vspin{to{transform:rotate(360deg)}}.moment.next{opacity:1}
 #react #love{width:64px;height:58px;background:none}#react #love:hover{background:none;transform:scale(1.1)}#love img{height:54px;display:block}#react #nxt{background:var(--ink);color:#fff}#react #nxt:hover{background:#5a2238}
 .fly img{width:44px;display:block}
 .slot .two{display:flex;gap:8px}.slot .two .file{flex:1}.slot .still{position:relative}.slot .rm{padding:0 18px;font-size:15px}
@@ -312,7 +314,16 @@ const isVid=i=>fresh[i]?!!fresh[i].clip:!!gift.photos[i]?.video;
 const clips={};
 const clipOf=i=>{if(fresh[i])return Promise.resolve(fresh[i].clipUrl);const p=gift.photos[i];if(p.clipShown)return Promise.resolve(p.clipShown);const f=p.video;
   return clips[f]??=fetch(f).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>URL.createObjectURL(b.type.startsWith('video')?b:new Blob([b],{type:/webm$/.test(f)?'video/webm':'video/mp4'}))).catch(e=>{delete clips[f];throw e})};
-const movie=(i,muted)=>{const v=el('video');v.playsInline=true;v.loop=true;v.muted=muted;v.poster=srcOf(i);clipOf(i).then(u=>{v.src=u;return v.play()}).catch(()=>{v.muted=true;v.dispatchEvent(new Event('volumechange'));v.play().catch(()=>{})});return v};
+/* Starts by itself where the browser allows it: first with sound, then without. If neither is allowed, or a load fails, it says 'tap' and v.begin() starts it from a tap */
+const movie=(i,muted)=>{const v=el('video'),f=gift.photos[i].video;let t,direct=false;
+  v.playsInline=true;for(const a of ['playsinline','webkit-playsinline'])v.setAttribute(a,'');v.loop=true;v.preload='auto';v.muted=muted;v.poster=srcOf(i);
+  const state=x=>{if(v.dataset.s!==x){v.dataset.s=x;v.dispatchEvent(new Event('state'))}},play=()=>Promise.resolve(v.play());
+  const go=()=>{clearTimeout(t);state('wait');t=setTimeout(()=>{if(v.paused&&v.isConnected)state('tap')},3000);
+    play().catch(e=>{if(v.error||e?.name==='AbortError')return;if(v.muted)throw e;v.muted=true;v.dataset.hush='1';v.dispatchEvent(new Event('volumechange'));return play()}).catch(()=>{if(!v.error)state('tap')})};
+  const load=()=>{direct=false;state('wait');clipOf(i).then(u=>{v.src=u;go()}).catch(()=>{if(!f)return state('tap');direct=true;v.src=f;go()})};
+  v.addEventListener('playing',()=>{clearTimeout(t);state('on')});v.addEventListener('pause',()=>{if(v.isConnected&&!v.error)state('tap')});
+  v.addEventListener('error',()=>{clearTimeout(t);if(direct||!f)return state('tap');direct=true;v.src=f;go()});
+  v.begin=()=>v.error||!v.src?load():go();load();return v};
 /* the mirror and letter can share a photo with the memories: show it once */
 const uniq=()=>gift.photos.map((_,i)=>i).filter(srcOf).filter((i,k,l)=>{const c=(gift.photos[i].caption||'').trim();return !c||i>1||!l.some(j=>j>1&&(gift.photos[j].caption||'').trim().startsWith(c))});
 const moments=()=>{const l=gift.photos.map((_,i)=>i).slice(2),f=l.filter(srcOf);return f.length?f:l.slice(0,6)};
@@ -322,7 +333,7 @@ const pola=(i,list,still)=>{const c=(gift.photos[i].caption||'').trim(),f=el('fi
   if(!still){f.tabIndex=0;f.setAttribute('role','button');f.setAttribute('aria-label',(isVid(i)?'Play video':'Open photo')+(c?': '+c:''));press(f,()=>openInst(list||[i],list?list.indexOf(i):0))}return f};
 const wall=l=>{const w=el('div',null,'wall');w.append(...l.map(i=>pola(i,l)));return w};
 
-const GIFTS=[['pics','Memories','my forever','#ff9fc1','#ffc4d8'],['quiz','Flirting','L','#e8568c','#ff86ae'],['match','A game','i','#fff','#ffd3e2'],['secret','A secret','o','#d81c56','#ff5f97'],['pearls','Pearls','r','#ffc9dc','#fff'],['vanity','A mirror','a','#ff86ae','#ffb7cf']];
+const GIFTS=[['match','A game','my forever','#ff9fc1','#ffc4d8'],['pearls','Pearls','L','#e8568c','#ff86ae'],['vanity','A mirror','i','#fff','#ffd3e2'],['quiz','Flirting','o','#d81c56','#ff5f97'],['pics','Memories','r','#ffc9dc','#fff'],['secret','A secret','a','#ff86ae','#ffb7cf']];
 /* her wishlist: what each card is, and what it says when she finds the pair */
 const WISH=[['Brow glue','Brow glue. As if those eyebrows weren\'t already winning.'],['Faded pink bottle','That cute faded pink bottle. Hydrated and gorgeous.'],['Pink toiletry bag','A pink bag for all your pretty things.'],['Body mist 68','68, and the big one. I remembered.'],['Pink open shoes','Cute pink open shoes. Go on, show off.'],['Pearl open shoes','Pearl open shoes, because you said two different pairs.'],['Pink card wallet','A pink wallet for your cards. My heart doesn\'t fit, I checked.'],['Pink earpods','Earpods, so I can be in your ear all day.'],['Shades','Shades, for the girl who\'s too bright already.']];
 const rooms=['cover','hub',...GIFTS.map(g=>g[0]),'liora','lock','finale','edit'];
@@ -337,7 +348,7 @@ function hub(){
     const done=got.includes(id),x=el('button',null,'bare');
     x.innerHTML=done?`<svg viewBox="0 0 150 150"><path fill="${a}" d="M22 84h106v58H22z"/><path fill="#fff" d="M24 86l16-22 18 14 18-24 18 24 18-14 14 22z"/><svg x="35" y="6" width="80" height="80" viewBox="0 0 100 100">${ART[i]}</svg></svg>`
       :`<svg viewBox="0 0 150 150"><path fill="${a}" stroke="#e8759f" stroke-width="2" d="M22 74h106v68H22z"/><path fill="${b}" stroke="#e8759f" stroke-width="2" d="M14 54h122v24H14z"/><path fill="${i===3||i===1?'#fff':'#d81c56'}" d="M66 54h18v88H66z"/><use href="#bow" x="33" y="2" width="84" height="63"/></svg>`;
-    if(S.box0){const g=el('div',null,done?'g':'g wrapped');g.append(shot((done?'open':'box')+i));if(done)g.append(shot(['bow','lipstick','cherries','star','pearls','heart'][i],'item'));x.replaceChildren(g)}
+    if(S.box0){const g=el('div',null,done?'g':'g wrapped');g.append(shot((done?'open':'box')+i));if(done)g.append(shot({pics:'bow',quiz:'lipstick',match:'cherries',secret:'star',pearls:'pearls',vanity:'heart'}[id],'item'));x.replaceChildren(g)}
     x.append(el('span',done?t+', opened':t));x.onclick=()=>go(id);return x}));
   {const i=document.querySelector('#mail i');if(!i.firstChild)i.append(S.heart?shot('heart'):'♥')}
   $('locket').classList.toggle('ready',got.length===6);$('lockt').textContent=got.length<6?`Locked. ${6-got.length} more ${got.length===5?'piece':'pieces'} of the name to find.`:'You found the whole name. Open the locket.';
@@ -365,6 +376,8 @@ const boot={
 pics(){
   const l=moments(),b=el('button',null,'bare');b.id='pile';b.setAttribute('aria-label',`Open ${l.length} memories`);
   b.append(...[l[2]??l[0],l[1]??l[0],l[0]].map(i=>pola(i,null,true)),...(S.bow?[shot('bow','tie')]:[]),el('b',l.length));$('deck').replaceChildren(b);say('pics','A few of my favorite memories of us. Tap to untie them.');
+  /* fetch the first videos early, so they are ready when she gets to them */
+  l.filter(isVid).slice(0,2).reduce((p,k)=>p.then(()=>clipOf(k)).catch(()=>{}),loaded);
   let seen=0;b.onclick=()=>openInst(l,seen,()=>{$('deck').replaceChildren(wall(l));win('pics','I could look at you all day. I do, actually. This was tucked behind the last one.')},n=>seen=n);
 },
 quiz(){
@@ -482,7 +495,11 @@ function openInst(list,n=0,end,mark){show={list,n,end,mark};$('who').textContent
 function moment(){
   const {list,n}=show,i=list[n],a=$('area'),card=el('figure',null,'moment');a.querySelectorAll('video').forEach(v=>v.pause());a.replaceChildren();show.mark?.(n);
   if(n<list.length-1){const k=el('figure',null,'moment next');k.append(pic(list[n+1]));a.append(k)}
-  if(isVid(i)){const v=movie(i,false),b=el('button',null,'snd'),d=()=>{b.innerHTML=SND(!v.muted);b.setAttribute('aria-label',v.muted?'Turn sound on':'Turn sound off')};d();v.addEventListener('volumechange',d);b.onpointerdown=e=>e.stopPropagation();b.onclick=()=>{v.muted=!v.muted;v.play().catch(()=>{})};card.append(v,b)}else card.append(pic(i));
+  if(isVid(i)){const v=movie(i,false),b=el('button',null,'snd'),p=el('button',null,'go'),
+      d=()=>{const ask=v.muted&&!!v.dataset.hush;b.innerHTML=SND(!v.muted)+(ask?'<span>Tap for sound</span>':'');b.classList.toggle('ask',ask);b.setAttribute('aria-label',v.muted?'Turn sound on':'Turn sound off')},
+      st=()=>card.dataset.v=v.dataset.s||'wait';
+    p.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>';p.setAttribute('aria-label','Play the video');d();st();v.addEventListener('volumechange',d);v.addEventListener('state',st);
+    b.onpointerdown=p.onpointerdown=e=>e.stopPropagation();b.onclick=()=>{delete v.dataset.hush;v.muted=!v.muted;d();if(v.paused)v.begin()};p.onclick=()=>{if(v.dataset.hush){delete v.dataset.hush;v.muted=false}v.begin()};card.append(v,b,p,el('i',null,'spin'))}else card.append(pic(i));
   card.append(el('p',(gift.photos[i].caption||'').trim()));a.append(card);
   if(S.bow)card.append(shot('bow','tie'));$('count').textContent=list.length>1?`Memory ${n+1} of ${list.length}`:'';$('nxt').textContent=n===list.length-1?'Done':'Next';
   for(const k of list.slice(n+1,n+3)){if(isVid(k))clipOf(k).catch(()=>{});else if(srcOf(k))new Image().src=srcOf(k)}
@@ -504,50 +521,65 @@ $('inst').addEventListener('keydown',e=>{if(!show)return;if(e.key==='ArrowRight'
 $('love').onclick=()=>{const r=$('love').getBoundingClientRect();ping(5);for(let k=0;k<9;k++){const f=el('span',null,'fly');f.append($('love').firstChild.cloneNode(true));f.style.left=r.left+Math.random()*30-6+'px';f.style.setProperty('--dx',(Math.random()*220-110)+'px');f.style.setProperty('--rot',(Math.random()*50-25)+'deg');f.style.animationDelay=k*.07+'s';$('inst').append(f);setTimeout(()=>f.remove(),2200)}};
 
 /* music box */
-let ac,bells,shake,playing=false,timer;
+let ac,bells,shake,master,playing=false,timer;
 const hz=n=>440*2**(('C D EF G A B'.indexOf(n[0])+(n[1]==='#'?1:0)+(+n.at(-1)+1)*12-69)/12),F=Object.fromEntries('C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 F5'.split(' ').map(n=>[n,hz(n)]));
-function tone(f,v,d=0,out){if(!ac||!playing)return;[1,3].forEach((m,k)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+d;o.frequency.value=f*2*m;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(k?v*.18:v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+(k?.5:1.9));o.connect(g).connect(out||ac.destination);o.start(t);o.stop(t+2)})}
+function tone(f,v,d=0,out){if(!ac||!playing)return;[1,3].forEach((m,k)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+d;o.frequency.value=f*2*m;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(k?v*.18:v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+(k?.5:1.9));o.connect(g).connect(out||master);o.start(t);o.stop(t+2)})}
 const ping=n=>tone(Object.values(F)[(n+1)%8],.06),chime=()=>['C4','E4','G4','C5'].forEach((k,i)=>tone(F[k],.07,i*.11));
 /* the jingles: Jingle Bells, then Deck the Halls, over sleigh bells */
 const JB='E4 1 E4 1 E4 2 E4 1 E4 1 E4 2 E4 1 G4 1 C4 1.5 D4 .5 E4 4 F4 1 F4 1 F4 1.5 F4 .5 F4 1 E4 1 E4 1 E4 1 ',DH='G4 1.5 F4 .5 E4 1 D4 1 C4 1 D4 1 E4 1 C4 1 D4 .5 E4 .5 F4 .5 D4 .5 E4 1.5 D4 .5 C4 1 B3 1 C4 2 ',
   TUNE=(JB+'E4 1 D4 1 D4 1 E4 1 D4 2 G4 2 '+JB+'G4 1 G4 1 F4 1 D4 1 C4 4 '+DH+DH+'D4 1.5 E4 .5 F4 1 D4 1 E4 1.5 F4 .5 G4 1 D4 1 E4 .5 F#4 .5 G4 1 A4 .5 B4 .5 C5 1 B4 1 A4 1 G4 2 G4 1.5 F4 .5 E4 1 D4 1 C4 1 D4 1 E4 1 C4 1 A4 .5 A4 .5 A4 .5 A4 .5 G4 1.5 F4 .5 E4 1 D4 1 C4 4').trim().split(' ');
 const BEAT=.34;let jt=0,jn=0,jb=0,jk=0,jtimer,noise;
 function sleigh(t,v){const q=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();q.buffer=noise;f.type='bandpass';f.frequency.value=7600;f.Q.value=2.2;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+.13);q.connect(f).connect(g).connect(shake);q.start(t,Math.random()*.5,.15)}
-function jingle(){const now=ac.currentTime;if(jt<now-.3){jt=now+.1;jb=jt;jk=0}
-  while(jt<now+.5){const n=TUNE[jn],d=+TUNE[jn+1];tone(hz(n),.05,jt-now,bells);jt+=d*BEAT;jn=(jn+2)%TUNE.length}
-  while(jb<now+.5){sleigh(jb,jk%2?.1:.22);jb+=BEAT/2;jk++}}
+/* written well ahead of time, so a busy moment on the page never makes the tune stumble */
+function jingle(){const now=ac.currentTime;if(jt<now+.03){jt=now+.12;jb=jt;jk=0}if(jb<now+.03)jb=jt;
+  while(jt<now+1.5){const n=TUNE[jn],d=+TUNE[jn+1];tone(hz(n),.05,jt-now,bells);jt+=d*BEAT;jn=(jn+2)%TUNE.length}
+  while(jb<now+1.5){sleigh(jb,jk%2?.1:.22);jb+=BEAT/2;jk++}}
 /* her songs: songs/list.json says the order, and where the sound of each really starts and ends */
-const au=new Audio();let songs=[],cur=0,on=null,intro,held=false;au.preload='auto';
+let songs=[],cur=0,on=null,intro,held=false,soft=false,turn=0,turning=false,d=0,inMem=false,going=false;
+/* two players, so one song can melt into the next */
+const D=[0,1].map(()=>{const a=new Audio();a.preload='auto';return{a,g:null,k:0}}),BLEND=3;
 const songUrl=i=>{const q=songs[i];return q.url??=fetch('songs/'+q.file).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>URL.createObjectURL(b)).catch(()=>{q.url=null;return null})};
 const songList=fetch('songs/list.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).then(l=>{songs=l;if(l.length)loaded.then(()=>songUrl(0))}).catch(()=>{});
-/* quiet: a video is up. soft: she is reading a letter, so the song drops low, the jingles stop, and only a gentle song plays */
-let soft=false,vox;
+/* every change of volume is a fade. held: a memory video is up, so everything fades to silence. soft: she is reading a letter */
 const reading=()=>at==='liora'||at==='finale'||at==='quiz'&&!!document.querySelector('.luv')&&!document.querySelector('#quiz .prize');
-const mix=()=>{if(!ac||!bells)return;const low=on!==null&&!au.paused,t=ac.currentTime,q=songs[on]?.vol||1;bells.gain.setTargetAtTime(held||soft?0:low?.1:1,t,.4);shake.gain.setTargetAtTime(held||soft?0:low?.22:1,t,.4);vox.gain.setTargetAtTime(on===null?1:soft?q*.38:q,t,soft?.7:.4)};
-const gentle=i=>{for(let k=0;soft&&k<songs.length&&!songs[i%songs.length].soft;k++)i++;return i%songs.length};
-const calmSong=()=>{if(!songs.length)return;clearTimeout(intro);if(on!==null&&songs[on].soft)return;const go=()=>{if(playing&&soft&&!(on!==null&&songs[on].soft)){on=null;au.pause();const i=songs.findIndex(q=>q.mood);sing(i<0?gentle(cur):i)}};if(on===null)return go();vox.gain.setTargetAtTime(0,ac.currentTime,.25);intro=setTimeout(go,900)};
-async function sing(i,miss=0){clearTimeout(intro);await songList;if(!songs.length||miss>=songs.length)return;cur=i%songs.length;const u=await songUrl(cur);if(!playing)return;if(!u)return sing(cur+1,miss+1);
-  const q=songs[cur];on=cur;au.src=u;await new Promise(y=>{if(au.readyState)return y();au.onloadedmetadata=au.onerror=y});if(on!==cur)return;au.currentTime=q.start||0;vox.gain.cancelScheduledValues(0);vox.gain.setValueAtTime(0,ac.currentTime);if(playing&&!held&&!document.hidden)await au.play().catch(()=>{});mix();
-  songs.forEach((o,k)=>{if(o.url&&k!==cur&&k!==(cur+1)%songs.length){o.url.then(x=>x&&URL.revokeObjectURL(x));o.url=null}});if(songs.length>1)songUrl((cur+1)%songs.length)}
-const nextSong=()=>{if(on===null)return;on=null;au.pause();mix();intro=setTimeout(()=>sing(gentle(cur+1)),900)};
-au.addEventListener('timeupdate',()=>{const q=songs[on];if(q?.end&&au.currentTime>=q.end)nextSong()});au.addEventListener('ended',()=>{if(on!==null)nextSong()});
-/* a memory video gets the room to itself */
-function mind(){const vid=!!show&&!!document.querySelector('#area video'),read=reading();
-  if(vid!==held){held=vid;if(on!==null)held?au.pause():playing&&au.play().catch(()=>{});mix()}
-  if(read!==soft){soft=read;mix();if(soft)calmSong();else if(on===null&&songs.length){clearTimeout(intro);intro=setTimeout(()=>sing(cur),900)}}
+/* Memories has its own order: the numbered songs in list.json first, then the rest. Everywhere else it is the plain list */
+const memOrder=()=>songs.map((_,i)=>i).sort((a,b)=>(songs[a].memories||99)-(songs[b].memories||99)||a-b);
+const after=i=>{const l=at==='pics'?memOrder():songs.map((_,k)=>k);return l[(l.indexOf(i)+1)%l.length]};
+const ramp=(p,v,s)=>{const t=ac.currentTime,x=p.value;p.cancelScheduledValues(t);p.setValueAtTime(x,t);p.linearRampToValueAtTime(v,t+s)};
+const rest=(x,s)=>{ramp(x.g.gain,0,s);const k=++x.k;setTimeout(()=>{if(k===x.k)x.a.pause()},s*1000+80)};
+const mix=s=>{if(!ac||document.hidden)return;const still=!playing||held,under=on!==null;
+  ramp(bells.gain,still?0:under?.03:1,s);ramp(shake.gain,still?0:under?.06:1,s);
+  if(!under||going)return;const x=D[d];if(still)return rest(x,s);x.k++;if(x.a.paused)x.a.play().catch(()=>{});ramp(x.g.gain,(songs[on].vol||1)*(soft?.6:1),s)};
+/* slow: let the old song fade right away before the new one begins */
+async function sing(i,miss=0,slow=false){clearTimeout(intro);const me=++turn,t0=performance.now();turning=true;going=slow&&on!==null;if(going&&!miss)rest(D[d],BLEND);await songList;if(me!==turn)return;if(!songs.length||miss>=songs.length){turning=going=false;return}
+  i%=songs.length;const q=songs[i],u=await songUrl(i);if(me!==turn)return;if(!u)return sing(after(i),miss+1,slow);
+  const x=D[1-d],a=x.a;x.k++;a.pause();x.g.gain.cancelScheduledValues(0);x.g.gain.value=0;
+  await new Promise(y=>{const t=setTimeout(y,4000);a.oncanplay=()=>{if(a.currentTime<(q.start||0)-.05){a.currentTime=q.start;return}clearTimeout(t);y()};a.onerror=()=>{clearTimeout(t);y()};a.src=u;a.load()});a.oncanplay=a.onerror=null;
+  if(me!==turn)return;if(a.error){q.url=null;return sing(after(i),miss+1,slow)}
+  if(going){await new Promise(y=>setTimeout(y,Math.max(0,BLEND*1000-200-(performance.now()-t0))));if(me!==turn)return}
+  const was=on,old=D[d];d=1-d;on=cur=i;turning=false;if(was!==null&&!going)rest(old,BLEND);going=false;mix(was===null?2:1.6);
+  const next=after(i),keep=[i,next,was,memOrder()[0]];songs.forEach((o,k)=>{if(o.url&&!keep.includes(k)){o.url.then(v=>v&&URL.revokeObjectURL(v));o.url=null}});if(songs.length>1)songUrl(next).then(()=>songUrl(keep[3]))}
+D.forEach(x=>{const over=()=>{if(x!==D[d]||on===null||turning||!playing||held)return;const e=songs[on].end||x.a.duration;if(x.a.ended||x.a.currentTime>=e-BLEND)sing(after(on))};x.a.addEventListener('timeupdate',over);x.a.addEventListener('ended',over)});
+function mind(){
+  if((at==='pics')!==inMem&&songs.length){inMem=!inMem;if(inMem&&pulled){const f=memOrder()[0];if(on!==f||turning)sing(f,0,true);else songUrl(after(f))}}
+  const vid=!!show&&!!document.querySelector('#area video'),read=reading();
+  if(vid!==held){held=vid;mix(held?1.5:2.2)}
+  if(read!==soft){soft=read;if(!held)mix(1.8)}
   if(!document.hidden)jingle()}
 const HUSH='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 /* jingles from the moment the page opens; the songs wait for the ribbon. If the browser wants a tap before any sound, the first tap starts the jingles */
 let pulled=false,awake=false;
 const wake=()=>{awake=true;music(true);$('present').textContent='Pull the bow'};
 const early=(async()=>{music(true);await new Promise(y=>setTimeout(y,350));if(awake)return;if(ac?.state==='running')awake=true;else{music(false);$('present').textContent='Tap for Christmas music'}})();
-function music(go){clearInterval(jtimer);clearTimeout(intro);playing=go;
-  if(go){try{if(!ac){ac=new (window.AudioContext||webkitAudioContext)();bells=ac.createGain();shake=ac.createGain();bells.connect(ac.destination);vox=ac.createGain();vox.connect(ac.destination);ac.createMediaElementSource(au).connect(vox);shake.connect(ac.destination);noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
-    ac.resume();jtimer=setInterval(mind,120);if(on!==null)au.play().catch(()=>{});else{au.src=HUSH;au.play().catch(()=>{});if(pulled)intro=setTimeout(()=>sing(cur),1800)}mix()}catch{playing=false}}
-  else au.pause();
+function music(go){clearInterval(jtimer);clearTimeout(intro);turn++;turning=false;if(going)going=inMem=false;playing=go;
+  if(go){try{if(!ac){ac=new (window.AudioContext||webkitAudioContext)({latencyHint:'playback'});master=ac.createDynamicsCompressor();master.threshold.value=-4;master.knee.value=4;master.ratio.value=12;master.connect(ac.destination);
+      const vol=()=>{const g=ac.createGain();g.gain.value=0;g.connect(master);return g};bells=vol();shake=vol();D.forEach(x=>{x.g=vol();ac.createMediaElementSource(x.a).connect(x.g)});
+      noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const n=noise.getChannelData(0);for(let i=0;i<n.length;i++)n[i]=Math.random()*2-1}
+    ac.resume();jtimer=setInterval(mind,120);if(on===null){D.forEach(x=>{x.a.src=HUSH;x.a.play().catch(()=>{})});if(pulled)intro=setTimeout(()=>sing(cur),1500)}mix(1)}catch{playing=false}}
+  else mix(.6);
   $('sound').textContent=playing?'Music on':'Music off';$('sound').setAttribute('aria-pressed',playing)}
 $('sound').onclick=()=>{pulled=true;music(!playing)};$('home').onclick=()=>go('hub');$('mail').onclick=()=>go('liora');$('locket').onclick=()=>{if(got.length<6){$('locket').classList.remove('shake');$('locket').offsetWidth;$('locket').classList.add('shake')}else go('lock')};
-document.addEventListener('visibilitychange',()=>{if(!playing)return;if(document.hidden){au.pause();ac?.suspend()}else{ac?.resume();if(on!==null&&!held)au.play().catch(()=>{});mix()}});
+document.addEventListener('visibilitychange',()=>{if(!playing)return;if(document.hidden){D.forEach(x=>x.a.pause());ac?.suspend()}else{ac?.resume();mix(1)}});
 
 /* soft lights drifting in the background, then glossy hearts */
 let party=false;
