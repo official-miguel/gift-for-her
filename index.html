@@ -6,7 +6,7 @@
 <title>A gift for you</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net">
-<script>/* start on the biggest picture right away */var firstPic=fetch("art/tree-s.webp").then(function(r){if(!r.ok)throw 0;return r.blob()});firstPic.catch(function(){})</script>
+<script>/* start on the biggest picture right away */var firstPic=fetch("art/tree-s.webp").then(function(r){if(!r.ok)throw 0;return r.blob()});firstPic.catch(function(){});var firstWords=fetch("gift.json",{cache:"no-store"});firstWords.catch(function(){})</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Figtree:wght@400;500;600&family=Nothing+You+Could+Do&family=Pacifico&display=swap">
 <style>
 :root{color-scheme:light;--blush:#f9dfe6;--rose:#d9487d;--deep:#b3245a;--ink:#3b1623;--soft:#7d4a5b;--line:#eec3d0;--paper:#fffdfd;--gold:#b8875f}
@@ -328,9 +328,10 @@ const movie=(i,muted)=>{const v=el('video'),f=gift.photos[i].video;let t,direct=
   const state=x=>{if(v.dataset.s!==x){v.dataset.s=x;v.dispatchEvent(new Event('state'))}},play=()=>Promise.resolve(v.play());
   const go=()=>{clearTimeout(t);state('wait');t=setTimeout(()=>{if(v.paused&&v.isConnected)state('tap')},3000);
     play().catch(e=>{if(v.error||e?.name==='AbortError')return;if(v.muted)throw e;v.muted=true;v.dataset.hush='1';v.dispatchEvent(new Event('volumechange'));return play()}).catch(()=>{if(!v.error)state('tap')})};
-  const load=()=>{direct=false;state('wait');clipOf(i).then(u=>{v.src=u;go()}).catch(()=>{if(!f)return state('tap');direct=true;v.src=f;go()})};
+  const load=()=>{direct=false;state('wait');const g=small(f);let late=false;const flow=setTimeout(()=>{if(!g||v.src)return;late=true;v.src=g;v.dataset.flow='1';go()},clips[g]?250:0);
+    (clips[g]?clipOf(i):new Promise(()=>{})).then(u=>{if(late)return;clearTimeout(flow);v.src=u;go()}).catch(()=>{if(late)return;if(!f)return state('tap');direct=true;v.src=f;go()})};
   v.addEventListener('playing',()=>{clearTimeout(t);state('on')});v.addEventListener('pause',()=>{if(v.isConnected&&!v.error)state('tap')});
-  v.addEventListener('error',()=>{clearTimeout(t);if(direct||!f)return state('tap');direct=true;v.src=f;go()});
+  v.addEventListener('error',()=>{clearTimeout(t);if(v.dataset.flow){delete v.dataset.flow;clipOf(i).then(u=>{v.src=u;go()}).catch(()=>{direct=true;v.src=f;go()});return}if(direct||!f)return state('tap');direct=true;v.src=f;go()});
   v.begin=()=>v.error||!v.src?load():go();load();return v};
 /* the mirror and letter can share a photo with the memories: show it once */
 const uniq=()=>gift.photos.map((_,i)=>i).filter(srcOf).filter((i,k,l)=>{const c=(gift.photos[i].caption||'').trim();return !c||i>1||!l.some(j=>j>1&&(gift.photos[j].caption||'').trim().startsWith(c))});
@@ -759,15 +760,16 @@ $('dosave').onclick=async()=>{
 /* ---------- start ---------- */
 names();
 /* every picture is fetched, decoded and held on to before the first page shows, so none of them ever pops in */
-const artReady=[];
-'bow cherries lipstick heart pearls star charm locket w0 w1 w2 w3 w4 w5 w6 w7 w8 pearl pearl2 box0 box1 box2 box3 box4 box5 open0 open1 open2 open3 open4 open5'.split(' ').forEach(k=>{S[k]=`art/${k}.webp`;const p=/^(box|bow|heart|charm|locket)/.test(k)?'high':'auto';const n=k==='bow'?21:k==='charm'?11:/^(box|w\d)/.test(k)?2:1;artReady.push(bring(S[k],p).then(()=>Promise.all(Array.from({length:n+1},()=>stock(S[k])))))});
+const artReady=[],first=[];
+'bow cherries lipstick heart pearls star charm locket w0 w1 w2 w3 w4 w5 w6 w7 w8 pearl pearl2 box0 box1 box2 box3 box4 box5 open0 open1 open2 open3 open4 open5'.split(' ').forEach(k=>{S[k]=`art/${k}.webp`;const p=/^(box|bow|heart|charm|locket)/.test(k)?'high':'auto';const n=k==='bow'?21:k==='charm'?11:/^(box|w\d)/.test(k)?2:1;(p==='high'?first:artReady).push(bring(S[k],p).then(()=>Promise.all(Array.from({length:n+1},()=>stock(S[k])))))});
 let treePic=null;const treeReady=(async()=>{for(let k=0;k<4&&!treePic;k++)try{const b=k?await get('art/tree-s.webp'):await firstPic,m=new Image;m.src=URL.createObjectURL(b);await m.decode();treePic=m}catch{await new Promise(y=>setTimeout(y,250))}})();
-const loaded=(async()=>{try{const r=await fetch('gift.json',{cache:'no-store'});if(r.ok){const g=await r.json();gift={...gift,...g,photos:gift.photos.map((p,i)=>({...p,...g.photos?.[i]}))};names()}}catch{}
-  const pics=Promise.all([...artReady,...new Set(gift.photos.map((_,i)=>srcOf(i)).filter(Boolean))].map(u=>typeof u==='string'?bring(u).then(()=>Promise.all([stock(u),stock(u)])):u));
-  try{await Promise.race([Promise.all(['16px Figtree','600 16px Figtree','500 40px "Bodoni Moda"','40px "Nothing You Could Do"','20px Pacifico'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))])}catch{}
+const fonts=Promise.all(['16px Figtree','600 16px Figtree','500 40px "Bodoni Moda"','40px "Nothing You Could Do"','20px Pacifico'].map(f=>document.fonts.load(f))).catch(()=>{});
+const loaded=(async()=>{try{const r=await firstWords.catch(()=>fetch('gift.json',{cache:'no-store'}));if(r.ok){const g=await r.json();gift={...gift,...g,photos:gift.photos.map((p,i)=>({...p,...g.photos?.[i]}))};names()}}catch{}
+  Promise.all(first).then(()=>{for(const u of new Set(gift.photos.map((_,i)=>i).sort((a,b)=>(a===1)-(b===1)).map(srcOf).filter(Boolean)))bring(u).then(()=>{stock(u);stock(u)})});
+  await Promise.race([fonts,new Promise(r=>setTimeout(r,2500))]);
   await Promise.race([treeReady,new Promise(r=>setTimeout(r,9000))]);
   try{studio()}catch(e){console.error(e)}
-  await Promise.race([pics,new Promise(r=>setTimeout(r,8000))]);
+  await Promise.race([Promise.all(first),new Promise(r=>setTimeout(r,8000))]);
   all('[data-r]').forEach(m=>{if(S[m.dataset.r]){m.src=own[S[m.dataset.r]]||S[m.dataset.r];m.hidden=false}});names();if(at==='cover')show3d?.start();
   /* only show the first page once everything is really there */
   await new Promise(y=>{const t=setTimeout(y,400);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(t);y()}))});await early;$('cover').classList.remove('wait');
