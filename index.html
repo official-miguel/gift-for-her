@@ -547,16 +547,20 @@ const memOrder=()=>songs.map((_,i)=>i).sort((a,b)=>(songs[a].memories||99)-(song
 const after=i=>{const l=at==='pics'?memOrder():songs.map((_,k)=>k);return l[(l.indexOf(i)+1)%l.length]};
 const ramp=(p,v,s)=>{const t=ac.currentTime,x=p.value;p.cancelScheduledValues(t);p.setValueAtTime(x,t);p.linearRampToValueAtTime(v,t+s)};
 const rest=(x,s)=>{ramp(x.g.gain,0,s);const k=++x.k;setTimeout(()=>{if(k===x.k)x.a.pause()},s*1000+80)};
+/* a phone that still refuses gets asked again on her next tap */
+const nudge=e=>{if(e?.name==='NotAllowedError')document.addEventListener('click',()=>{if(playing&&!held)mix(1.2)},{once:true})};
 const mix=s=>{if(!ac||document.hidden)return;const still=!playing||held,under=on!==null;
   ramp(bells.gain,still?0:under?.03:1,s);ramp(shake.gain,still?0:under?.06:1,s);
-  if(!under||going)return;const x=D[d];if(still)return rest(x,s);x.k++;if(x.a.paused)x.a.play().catch(()=>{});ramp(x.g.gain,(songs[on].vol||1)*(soft?.6:1),s)};
+  if(!under||going)return;const x=D[d];if(still)return rest(x,s);x.k++;if(x.a.paused)x.a.play().catch(nudge);ramp(x.g.gain,(songs[on].vol||1)*(soft?.6:1),s)};
 /* slow: let the old song fade right away before the new one begins */
 async function sing(i,miss=0,slow=false){clearTimeout(intro);const me=++turn,t0=performance.now();turning=true;going=slow&&on!==null;if(going&&!miss)rest(D[d],BLEND);await songList;if(me!==turn)return;if(!songs.length||miss>=songs.length){turning=going=false;return}
   i%=songs.length;const q=songs[i],u=await songUrl(i);if(me!==turn)return;if(!u)return sing(after(i),miss+1,slow);
   const x=D[1-d],a=x.a;x.k++;a.pause();x.g.gain.cancelScheduledValues(0);x.g.gain.value=0;
-  await new Promise(y=>{const t=setTimeout(y,4000);a.oncanplay=()=>{if(a.currentTime<(q.start||0)-.05){a.currentTime=q.start;return}clearTimeout(t);y()};a.onerror=()=>{clearTimeout(t);y()};a.src=u;a.load()});a.oncanplay=a.onerror=null;
+  /* phones load nothing until play() is called, so it starts silently, jumps to where the music begins, and is faded in later */
+  await new Promise(y=>{const t=setTimeout(y,6000),st=q.start||0;a.onloadedmetadata=a.oncanplay=a.onplaying=()=>{if(a.currentTime<st-.05){a.currentTime=st;return}if(a.readyState>2){clearTimeout(t);y()}};a.onerror=()=>{clearTimeout(t);y()};a.src=u;a.load();a.play().catch(()=>{})});a.onloadedmetadata=a.onplaying=a.oncanplay=a.onerror=null;
   if(me!==turn)return;if(a.error){q.url=null;return sing(after(i),miss+1,slow)}
   if(going){await new Promise(y=>setTimeout(y,Math.max(0,BLEND*1000-200-(performance.now()-t0))));if(me!==turn)return}
+  if(a.currentTime>(q.start||0)+.6)a.currentTime=q.start||0;if(held||!playing)a.pause();
   const was=on,old=D[d];d=1-d;on=cur=i;turning=false;if(was!==null&&!going)rest(old,BLEND);going=false;mix(was===null?2:1.6);
   const next=after(i),keep=[i,next,was,memOrder()[0]];songs.forEach((o,k)=>{if(o.url&&!keep.includes(k)){o.url.then(v=>v&&URL.revokeObjectURL(v));o.url=null}});if(songs.length>1)songUrl(next).then(()=>songUrl(keep[3]))}
 D.forEach(x=>{const over=()=>{if(x!==D[d]||on===null||turning||!playing||held)return;const e=songs[on].end||x.a.duration;if(x.a.ended||x.a.currentTime>=e-BLEND)sing(after(on))};x.a.addEventListener('timeupdate',over);x.a.addEventListener('ended',over)});
